@@ -24,24 +24,16 @@ pipeline {
     stage('Load into Minikube') {
       steps {
         sh """
-          docker save ${IMAGE} -o /tmp/myapp-build.tar
-          cat /tmp/myapp-build.tar | KUBECONFIG=/var/jenkins_home/.kube/config \
-            kubectl run image-loader \
-            --image=busybox --restart=Never \
-            --overrides='{}' 2>/dev/null || true
-        """
-        // Load via minikube docker daemon directly
-        sh """
-          DOCKER_HOST=tcp://192.168.49.2:2376 docker load -i /tmp/myapp-build.tar 2>/dev/null || \
-          kubectl create configmap image-tag --from-literal=tag=${BUILD_NUMBER} \
-            --dry-run=client -o yaml | kubectl apply -f - || true
-          echo "Image load done"
+          docker save ${IMAGE} -o /tmp/myapp-latest.tar
+          DOCKER_HOST=tcp://192.168.49.2:2376 docker load -i /tmp/myapp-latest.tar 2>/dev/null || true
+          echo "Load attempted via docker daemon"
         """
       }
     }
     stage('Deploy to Kubernetes') {
       steps {
         sh """
+          kubectl set image deployment/myapp myapp=${IMAGE} 2>/dev/null || \
           sed 's/BUILD_TAG/${BUILD_NUMBER}/g' k8s/deployment.yaml | kubectl apply -f -
           kubectl rollout status deployment/myapp --timeout=90s
         """
@@ -49,7 +41,7 @@ pipeline {
     }
   }
   post {
-    success { echo "Deployed myapp:${BUILD_NUMBER} successfully!" }
+    success { echo "Deployed ${IMAGE} successfully!" }
     failure { echo "Pipeline failed — check logs above" }
   }
 }
