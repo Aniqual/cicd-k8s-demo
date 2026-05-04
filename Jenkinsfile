@@ -13,9 +13,10 @@ pipeline {
     stage('Test') {
       steps {
         sh """
-          docker run --rm -d --name test_app -p 9191:8080 ${IMAGE}
+          docker run --rm -d --name test_app ${IMAGE}
           sleep 5
-          curl -f http://localhost:9191/health || (docker stop test_app && exit 1)
+          TEST_IP=\$(docker inspect -f '{{range.NetworkSettings.Networks}}{{.IPAddress}}{{end}}' test_app)
+          curl -f http://\$TEST_IP:8080/health || (docker stop test_app && exit 1)
           docker stop test_app
         """
       }
