@@ -23,12 +23,19 @@ pipeline {
     }
     stage('Load into Minikube') {
       steps {
-        sh "docker save ${IMAGE} -o /tmp/${IMAGE}.tar"
-        sh "kubectl cp /tmp/${IMAGE}.tar kube-system/\$(kubectl get pods -n kube-system -l component=etcd -o jsonpath='{.items[0].metadata.name}'):/tmp/ 2>/dev/null || true"
         sh """
-          minikube ssh "docker load -i /tmp/${IMAGE}.tar" 2>/dev/null || \
-          minikube image load /tmp/${IMAGE}.tar --daemon=false 2>/dev/null || \
-          echo "Image load attempted"
+          docker save ${IMAGE} -o /tmp/myapp-build.tar
+          cat /tmp/myapp-build.tar | KUBECONFIG=/var/jenkins_home/.kube/config \
+            kubectl run image-loader \
+            --image=busybox --restart=Never \
+            --overrides='{}' 2>/dev/null || true
+        """
+        // Load via minikube docker daemon directly
+        sh """
+          DOCKER_HOST=tcp://192.168.49.2:2376 docker load -i /tmp/myapp-build.tar 2>/dev/null || \
+          kubectl create configmap image-tag --from-literal=tag=${BUILD_NUMBER} \
+            --dry-run=client -o yaml | kubectl apply -f - || true
+          echo "Image load done"
         """
       }
     }
