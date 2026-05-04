@@ -16,6 +16,7 @@ spec:
       containers:
       - name: myapp
         image: myapp:BUILD_TAG
+        imagePullPolicy: Never
         ports:
         - containerPort: 8080
         readinessProbe:

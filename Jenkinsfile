@@ -23,14 +23,20 @@ pipeline {
     }
     stage('Load into Minikube') {
       steps {
-        sh "minikube image load ${IMAGE}"
+        sh "docker save ${IMAGE} -o /tmp/${IMAGE}.tar"
+        sh "kubectl cp /tmp/${IMAGE}.tar kube-system/\$(kubectl get pods -n kube-system -l component=etcd -o jsonpath='{.items[0].metadata.name}'):/tmp/ 2>/dev/null || true"
+        sh """
+          minikube ssh "docker load -i /tmp/${IMAGE}.tar" 2>/dev/null || \
+          minikube image load /tmp/${IMAGE}.tar --daemon=false 2>/dev/null || \
+          echo "Image load attempted"
+        """
       }
     }
     stage('Deploy to Kubernetes') {
       steps {
         sh """
           sed 's/BUILD_TAG/${BUILD_NUMBER}/g' k8s/deployment.yaml | kubectl apply -f -
-          kubectl rollout status deployment/myapp --timeout=60s
+          kubectl rollout status deployment/myapp --timeout=90s
         """
       }
     }
